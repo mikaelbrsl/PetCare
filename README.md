@@ -48,7 +48,7 @@ Povoamento inicial automático (Database Seeding) com 3 animais de espécies dis
 
 🛠️ Tecnologias e Arquitetura
 
-O projeto segue o padrão arquitetural MVVM (Model-View-ViewModel):
+O projeto segue o padrão arquitetural MVVM (Model-View-ViewModel) com camada de Repository, Padrão UI State e Injeção de Dependência via Koin:
 
 Linguagem: Kotlin
 
@@ -56,7 +56,9 @@ Interface (UI): Jetpack Compose + Material Design 3
 
 Navegação: Navigation Compose
 
-Arquitetura e Estado: Android ViewModel, StateFlow e Kotlin Coroutines
+Arquitetura e Estado: Android ViewModel, Padrão UI State (`PetCareUiState` / `ApiBannerUiState`), `StateFlow` e Kotlin Coroutines
+
+Injeção de Dependência: Koin (`koin-android` + `koin-androidx-compose`)
 
 Rede / API REST: Retrofit 2 + Gson Converter
 
@@ -71,9 +73,16 @@ br.edu.ifpb.petcare
 │   ├── dao
 │   │   └── PetCareDao.kt          # Consultas e operações CRUD no banco
 │   ├── database
-│   │   └── PetCareDatabase.kt     # Configuração da instância do banco de dados
-│   └── model
-│       └── Entities.kt            # Modelos: Pet, Appointment, HealthRecord, PetDocument, PetProduct
+│   │   └── PetCareDatabase.kt     # Configuração do banco Room (gerenciado via Koin)
+│   ├── model
+│   │   └── Entities.kt            # Modelos: Pet, Appointment, HealthRecord, PetDocument, PetProduct
+│   ├── remote
+│   │   └── DogApiService.kt       # Serviço Retrofit e DTO da Dog CEO API
+│   └── repository
+│       ├── PetCareRepository.kt   # Contrato da camada de repositório
+│       └── PetCareRepositoryImpl.kt # Implementação unificando Room DAO e API REST
+├── di
+│   └── AppModule.kt               # Módulos Koin (Database, Network, Repository, ViewModel)
 ├── ui
 │   ├── components
 │   │   └── CommonComponents.kt    # TopBar, botões customizados e cards reutilizáveis
@@ -87,11 +96,14 @@ br.edu.ifpb.petcare
 │   │   ├── AgendaScreen.kt        # Compromissos com checklist de conclusão
 │   │   ├── DocumentsScreen.kt     # Prontuário e documentos do animal
 │   │   └── ProductsScreen.kt      # Gestão de compras e alerta de reposição
+│   ├── state
+│   │   └── PetCareUiState.kt      # Estados imutáveis de UI (PetCareUiState e ApiBannerUiState)
 │   └── theme
 │       └── Theme.kt               # Cores, tipografia e tema Material 3
 ├── viewmodel
-│   └── PetCareViewModel.kt        # Lógica de negócios, estados reativos, seed inicial e cliente Retrofit
-└── MainActivity.kt                # Ponto de entrada, Drawer lateral e NavHost
+│   └── PetCareViewModel.kt        # ViewModel puro consumindo PetCareRepository e expondo StateFlow<PetCareUiState>
+├── PetCareApplication.kt          # Inicialização do Koin (startKoin)
+└── MainActivity.kt                # Ponto de entrada, Drawer lateral, NavHost e injeção via koinViewModel()
 
 
 🚀 Como Executar o Projeto
