@@ -1,65 +1,76 @@
 package br.edu.ifpb.petcare.ui.screens
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Pets
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Inventory2
+import androidx.compose.material.icons.rounded.Pets
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import br.edu.ifpb.petcare.data.model.Pet
+import br.edu.ifpb.petcare.ui.components.EmptyStateView
 import br.edu.ifpb.petcare.ui.components.OrangePrimaryButton
+import br.edu.ifpb.petcare.ui.components.PetAvatar
+import br.edu.ifpb.petcare.ui.components.ShimmerBox
+import br.edu.ifpb.petcare.ui.components.StatusBadge
 import br.edu.ifpb.petcare.ui.components.SuggestionBannerCard
-import br.edu.ifpb.petcare.ui.theme.PetCareCardBg
-import br.edu.ifpb.petcare.ui.theme.PetCareGreen
-import br.edu.ifpb.petcare.ui.theme.PetCareOrange
+import br.edu.ifpb.petcare.ui.state.ApiBannerUiState
+import br.edu.ifpb.petcare.ui.theme.LocalPetCareExtendedColors
 import coil.compose.AsyncImage
 
 @Composable
 fun HomeScreen(
     pets: List<Pet>,
-    apiImageUrl: String? = null,
-    apiLoading: Boolean = false,
+    filteredPets: List<Pet>,
+    searchQuery: String,
+    onSearchQueryChange: (String) -> Unit,
+    isLoading: Boolean = false,
+    pendingAppointmentsCount: Int = 0,
+    restockProductsCount: Int = 0,
+    apiBannerState: ApiBannerUiState = ApiBannerUiState.Loading,
     onRefreshApi: () -> Unit = {},
     onAddPetClick: () -> Unit,
     onEditPetClick: (Int) -> Unit,
     onPetClick: (Int) -> Unit,
     onNavigateAgenda: () -> Unit,
     onNavigateMedications: () -> Unit,
+    onNavigateProducts: () -> Unit = {},
     onSeedSampleData: () -> Unit
 ) {
-    var searchQuery by remember { mutableStateOf("") }
-
-    val filteredPets = remember(pets, searchQuery) {
-        if (searchQuery.isBlank()) pets
-        else pets.filter {
-            it.name.contains(searchQuery, ignoreCase = true) ||
-                    it.species.contains(searchQuery, ignoreCase = true) ||
-                    it.breed.contains(searchQuery, ignoreCase = true)
-        }
+    if (isLoading && pets.isEmpty()) {
+        HomeLoadingSkeleton()
+        return
     }
 
     if (pets.isEmpty()) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 24.dp, vertical = 20.dp),
+                .padding(horizontal = 16.dp, vertical = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween
         ) {
@@ -67,52 +78,71 @@ fun HomeScreen(
 
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp)
             ) {
                 Box(
                     modifier = Modifier
-                        .size(96.dp)
+                        .size(112.dp)
                         .clip(CircleShape)
-                        .background(PetCareCardBg),
+                        .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.Pets,
-                        contentDescription = null,
-                        tint = PetCareGreen,
-                        modifier = Modifier.size(48.dp)
-                    )
+                    Box(
+                        modifier = Modifier
+                            .size(84.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primaryContainer),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Pets,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(42.dp)
+                        )
+                    }
                 }
                 Spacer(modifier = Modifier.height(16.dp))
                 Text(
-                    text = "Nenhum Pet cadastrado",
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Bold,
+                    text = "Nenhum pet ainda, cadastre o primeiro",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onBackground,
                     textAlign = TextAlign.Center
                 )
-                Spacer(modifier = Modifier.height(20.dp))
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = "Acompanhe vacinas, medicamentos, consultas e documentos dos seus companheiros em um só lugar.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center
+                )
+                Spacer(modifier = Modifier.height(24.dp))
                 OrangePrimaryButton(
                     text = "CADASTRAR",
+                    leadingIcon = Icons.Rounded.Add,
                     onClick = onAddPetClick
                 )
-                Spacer(modifier = Modifier.height(12.dp))
-                TextButton(onClick = onSeedSampleData) {
+                Spacer(modifier = Modifier.height(8.dp))
+                TextButton(
+                    onClick = onSeedSampleData,
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                ) {
                     Text(
                         text = "Carregar pets de demonstração",
-                        color = PetCareGreen,
-                        textAlign = TextAlign.Center,
-                        fontSize = 13.sp
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary
                     )
                 }
             }
 
             Column(
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 ApiRestBannerCard(
-                    imageUrl = apiImageUrl,
-                    isLoading = apiLoading,
+                    apiBannerState = apiBannerState,
                     onRefresh = onRefreshApi
                 )
                 SuggestionBannerCard(
@@ -129,57 +159,136 @@ fun HomeScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 24.dp, vertical = 16.dp),
+                .padding(horizontal = 16.dp, vertical = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text(
-                text = "Seus pets",
-                fontSize = 24.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(vertical = 8.dp)
-            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                QuickStatCard(
+                    label = "Pets",
+                    value = pets.size.toString(),
+                    icon = Icons.Rounded.Pets,
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.primary,
+                    onClick = {},
+                    modifier = Modifier.weight(1f)
+                )
+                QuickStatCard(
+                    label = "Agenda",
+                    value = pendingAppointmentsCount.toString(),
+                    icon = Icons.Rounded.CalendarMonth,
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.secondary,
+                    onClick = onNavigateAgenda,
+                    modifier = Modifier.weight(1f)
+                )
+                QuickStatCard(
+                    label = "Repor",
+                    value = restockProductsCount.toString(),
+                    icon = Icons.Rounded.Inventory2,
+                    containerColor = if (restockProductsCount > 0) {
+                        MaterialTheme.colorScheme.tertiaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.primaryContainer
+                    },
+                    contentColor = if (restockProductsCount > 0) {
+                        MaterialTheme.colorScheme.tertiary
+                    } else {
+                        MaterialTheme.colorScheme.primary
+                    },
+                    onClick = onNavigateProducts,
+                    modifier = Modifier.weight(1f)
+                )
+            }
 
             OutlinedTextField(
                 value = searchQuery,
-                onValueChange = { searchQuery = it },
-                placeholder = { Text("Buscar por nome, espécie ou raça...") },
-                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                onValueChange = onSearchQueryChange,
+                placeholder = {
+                    Text(
+                        text = "Buscar pet, espécie ou raça",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Rounded.Search,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                },
+                trailingIcon = {
+                    if (searchQuery.isNotEmpty()) {
+                        IconButton(
+                            onClick = { onSearchQueryChange("") },
+                            modifier = Modifier.size(48.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = "Limpar busca",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                },
                 singleLine = true,
-                shape = RoundedCornerShape(24.dp),
+                textStyle = MaterialTheme.typography.bodyMedium,
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                    focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f),
+                    unfocusedBorderColor = Color.Transparent
+                ),
+                shape = MaterialTheme.shapes.medium,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 12.dp)
+                    .defaultMinSize(minHeight = 48.dp)
+                    .padding(bottom = 16.dp)
             )
 
-            LazyColumn(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-                contentPadding = PaddingValues(vertical = 8.dp)
-            ) {
-                items(filteredPets, key = { it.id }) { pet ->
-                    PetPillCard(
-                        pet = pet,
-                        onCardClick = { onPetClick(pet.id) },
-                        onEditClick = { onEditPetClick(pet.id) }
-                    )
-                }
+            if (filteredPets.isEmpty()) {
+                EmptyStateView(
+                    icon = Icons.Rounded.Search,
+                    title = "Nenhum pet encontrado",
+                    subtitle = "Não encontramos resultados para \"$searchQuery\". Tente outro nome, espécie ou raça.",
+                    modifier = Modifier.weight(1f)
+                )
+            } else {
+                LazyColumn(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    contentPadding = PaddingValues(bottom = 16.dp)
+                ) {
+                    items(filteredPets, key = { it.id }) { pet ->
+                        PetPillCard(
+                            pet = pet,
+                            onCardClick = { onPetClick(pet.id) },
+                            onEditClick = { onEditPetClick(pet.id) }
+                        )
+                    }
 
-                item {
-                    Spacer(modifier = Modifier.height(4.dp))
-                    ApiRestBannerCard(
-                        imageUrl = apiImageUrl,
-                        isLoading = apiLoading,
-                        onRefresh = onRefreshApi
-                    )
+                    item {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        ApiRestBannerCard(
+                            apiBannerState = apiBannerState,
+                            onRefresh = onRefreshApi
+                        )
+                    }
                 }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(8.dp))
 
             OrangePrimaryButton(
                 text = "CADASTRAR",
+                leadingIcon = Icons.Rounded.Add,
                 onClick = onAddPetClick
             )
 
@@ -189,81 +298,193 @@ fun HomeScreen(
 }
 
 @Composable
+private fun HomeLoadingSkeleton() {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 16.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            repeat(3) {
+                ShimmerBox(
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(64.dp)
+                )
+            }
+        }
+        ShimmerBox(
+            shape = MaterialTheme.shapes.medium,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp)
+        )
+        repeat(3) {
+            ShimmerBox(
+                shape = MaterialTheme.shapes.large,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(80.dp)
+            )
+        }
+        ShimmerBox(
+            shape = MaterialTheme.shapes.large,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(96.dp)
+        )
+    }
+}
+
+@Composable
+private fun QuickStatCard(
+    label: String,
+    value: String,
+    icon: ImageVector,
+    containerColor: Color,
+    contentColor: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surface,
+        shadowElevation = 2.dp,
+        modifier = modifier
+            .defaultMinSize(minHeight = 56.dp)
+            .clickable { onClick() }
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .background(containerColor),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = contentColor,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            Column {
+                Text(
+                    text = value,
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}
+
+@Composable
 fun ApiRestBannerCard(
-    imageUrl: String?,
-    isLoading: Boolean,
+    apiBannerState: ApiBannerUiState,
     onRefresh: () -> Unit
 ) {
     Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = PetCareCardBg,
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surface,
         shadowElevation = 2.dp,
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(12.dp),
+                .padding(16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(
-                modifier = Modifier
-                    .size(64.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(PetCareGreen.copy(alpha = 0.15f)),
-                contentAlignment = Alignment.Center
-            ) {
-                if (isLoading) {
-                    CircularProgressIndicator(
-                        color = PetCareGreen,
-                        strokeWidth = 2.dp,
-                        modifier = Modifier.size(28.dp)
-                    )
-                } else if (!imageUrl.isNullOrBlank() && imageUrl.startsWith("http")) {
-                    AsyncImage(
-                        model = imageUrl,
-                        contentDescription = "Pet da API",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                } else {
-                    Icon(
-                        imageVector = Icons.Default.Pets,
-                        contentDescription = null,
-                        tint = PetCareGreen
-                    )
+            AnimatedContent(
+                targetState = apiBannerState,
+                transitionSpec = { fadeIn() togetherWith fadeOut() },
+                label = "petOfDayImage"
+            ) { state ->
+                when (state) {
+                    is ApiBannerUiState.Loading -> {
+                        ShimmerBox(
+                            shape = MaterialTheme.shapes.medium,
+                            modifier = Modifier.size(72.dp)
+                        )
+                    }
+                    is ApiBannerUiState.Success -> {
+                        AsyncImage(
+                            model = state.imageUrl,
+                            contentDescription = "Pet do Dia",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .size(72.dp)
+                                .clip(MaterialTheme.shapes.medium)
+                        )
+                    }
+                    is ApiBannerUiState.Error -> {
+                        Box(
+                            modifier = Modifier
+                                .size(72.dp)
+                                .clip(MaterialTheme.shapes.medium)
+                                .background(MaterialTheme.colorScheme.errorContainer),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Pets,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onErrorContainer,
+                                modifier = Modifier.size(28.dp)
+                            )
+                        }
+                    }
                 }
             }
 
-            Spacer(modifier = Modifier.width(12.dp))
+            Spacer(modifier = Modifier.width(16.dp))
 
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "API: Exemplo",
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 15.sp,
-                    color = PetCareGreen
+                    text = "PET DO DIA",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary
                 )
+                Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = if (imageUrl != null && !imageUrl.startsWith("http")) imageUrl
-                    else "Exemplo de como a descrição, foto e título ficarão",
-                    fontSize = 12.sp,
-                    color = Color(0xFF4A5850)
+                    text = when (apiBannerState) {
+                        is ApiBannerUiState.Error -> apiBannerState.message
+                        is ApiBannerUiState.Loading -> "Carregando foto aleatória..."
+                        is ApiBannerUiState.Success -> "Foto surpresa da comunidade Dog CEO API"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
 
+            Spacer(modifier = Modifier.width(8.dp))
+
             IconButton(
                 onClick = onRefresh,
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(CircleShape)
-                    .background(PetCareOrange)
+                modifier = Modifier.size(48.dp)
             ) {
                 Icon(
-                    imageVector = Icons.Default.Refresh,
-                    contentDescription = "Atualizar API",
-                    tint = Color.White,
-                    modifier = Modifier.size(18.dp)
+                    imageVector = Icons.Rounded.Refresh,
+                    contentDescription = "Atualizar Pet do Dia",
+                    tint = MaterialTheme.colorScheme.primary
                 )
             }
         }
@@ -276,9 +497,24 @@ fun PetPillCard(
     onCardClick: () -> Unit,
     onEditClick: () -> Unit
 ) {
+    val extendedColors = LocalPetCareExtendedColors.current
+    val normalizedSpecies = pet.species.lowercase()
+    val (chipContainer, chipContent) = when {
+        normalizedSpecies.contains("gato") || normalizedSpecies.contains("felin") ->
+            extendedColors.catContainer to extendedColors.onCatContainer
+        normalizedSpecies.contains("ave") || normalizedSpecies.contains("pássaro") ||
+            normalizedSpecies.contains("passaro") || normalizedSpecies.contains("calopsita") ->
+            extendedColors.birdContainer to extendedColors.onBirdContainer
+        normalizedSpecies.contains("cachorro") || normalizedSpecies.contains("cão") ||
+            normalizedSpecies.contains("cao") ->
+            extendedColors.dogContainer to extendedColors.onDogContainer
+        else ->
+            extendedColors.otherPetContainer to extendedColors.onOtherPetContainer
+    }
+
     Surface(
-        shape = RoundedCornerShape(50),
-        color = PetCareCardBg,
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surface,
         shadowElevation = 2.dp,
         modifier = Modifier
             .fillMaxWidth()
@@ -287,65 +523,52 @@ fun PetPillCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(8.dp),
+                .padding(16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(
-                modifier = Modifier
-                    .size(64.dp)
-                    .clip(CircleShape)
-                    .background(PetCareGreen.copy(alpha = 0.2f)),
-                contentAlignment = Alignment.Center
-            ) {
-                if (!pet.photoUri.isNullOrBlank()) {
-                    AsyncImage(
-                        model = pet.photoUri,
-                        contentDescription = pet.name,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                } else {
-                    Text(
-                        text = pet.name.take(1).uppercase(),
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 24.sp,
-                        color = PetCareGreen
-                    )
-                }
-            }
+            PetAvatar(pet = pet, size = 54.dp)
 
             Spacer(modifier = Modifier.width(16.dp))
 
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = pet.name,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 18.sp
-                )
-                val subtitle = buildString {
-                    append(pet.species)
-                    if (pet.age.isNotBlank()) append(", ${pet.age}")
-                    else if (pet.breed.isNotBlank()) append(" • ${pet.breed}")
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = pet.name,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    StatusBadge(
+                        text = pet.species,
+                        containerColor = chipContainer,
+                        contentColor = chipContent
+                    )
                 }
+                Spacer(modifier = Modifier.height(4.dp))
+                val details = listOfNotNull(
+                    pet.breed.takeIf { it.isNotBlank() },
+                    pet.age.takeIf { it.isNotBlank() }
+                ).joinToString(" • ")
                 Text(
-                    text = subtitle,
-                    fontSize = 13.sp,
-                    color = Color(0xFF4A5850)
+                    text = details.ifBlank { "Toque para ver detalhes" },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
 
             IconButton(
                 onClick = onEditClick,
-                modifier = Modifier
-                    .padding(end = 6.dp)
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .background(PetCareOrange)
+                modifier = Modifier.size(48.dp)
             ) {
                 Icon(
-                    imageVector = Icons.Default.Edit,
+                    imageVector = Icons.Outlined.Edit,
                     contentDescription = "Editar ${pet.name}",
-                    tint = Color.White,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(20.dp)
                 )
             }

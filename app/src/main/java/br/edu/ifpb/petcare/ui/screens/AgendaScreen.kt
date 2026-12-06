@@ -3,12 +3,14 @@ package br.edu.ifpb.petcare.ui.screens
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.outlined.Circle
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -17,13 +19,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import br.edu.ifpb.petcare.data.model.Appointment
 import br.edu.ifpb.petcare.data.model.Pet
+import br.edu.ifpb.petcare.ui.components.EmptyStateView
 import br.edu.ifpb.petcare.ui.components.PetSelectorDropdown
-import br.edu.ifpb.petcare.ui.theme.PetCareCardBg
-import br.edu.ifpb.petcare.ui.theme.PetCareGreen
-import br.edu.ifpb.petcare.ui.theme.PetCareOrange
+import br.edu.ifpb.petcare.ui.components.StatusBadge
 
 @Composable
 fun AgendaScreen(
@@ -35,44 +35,60 @@ fun AgendaScreen(
     onDeleteAppointment: (Appointment) -> Unit
 ) {
     var selectedPetId by remember(initialPetId) { mutableStateOf(initialPetId) }
-    var selectedTab by remember { mutableStateOf(0) } // 0 = Próximos (RF11/RF12/RF14), 1 = Histórico Concluído (RF13)
+    var selectedTab by remember { mutableStateOf(0) }
     var showAddDialog by remember { mutableStateOf(false) }
 
-    val filteredList = appointments.filter { appt ->
-        val matchesPet = selectedPetId == null || appt.petId == selectedPetId
-        val matchesTab = if (selectedTab == 0) !appt.isDone else appt.isDone
-        matchesPet && matchesTab
+    val petScopedAppointments = remember(appointments, selectedPetId) {
+        appointments.filter { appt -> selectedPetId == null || appt.petId == selectedPetId }
+    }
+    val pendingCount = petScopedAppointments.count { !it.isDone }
+    val doneCount = petScopedAppointments.count { it.isDone }
+
+    val filteredList = remember(petScopedAppointments, selectedTab) {
+        petScopedAppointments.filter { appt ->
+            if (selectedTab == 0) !appt.isDone else appt.isDone
+        }
     }
 
     Scaffold(
+        containerColor = Color.Transparent,
         floatingActionButton = {
-            ExtendedFloatingActionButton(
-                onClick = { showAddDialog = true },
-                containerColor = PetCareOrange,
-                contentColor = Color.White,
-                icon = { Icon(Icons.Default.Add, contentDescription = null) },
-                text = { Text("Novo Agendamento", fontWeight = FontWeight.Bold) }
-            )
+            if (pets.isNotEmpty()) {
+                ExtendedFloatingActionButton(
+                    onClick = { showAddDialog = true },
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                    icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
+                    text = {
+                        Text(
+                            "Novo Agendamento",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                )
+            }
         }
     ) { padding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .padding(horizontal = 20.dp, vertical = 12.dp)
+                .padding(horizontal = 16.dp, vertical = 8.dp)
         ) {
             Text(
                 text = "Agenda & Consultas",
-                fontSize = 22.sp,
-                fontWeight = FontWeight.Bold
+                style = MaterialTheme.typography.headlineSmall,
+                color = MaterialTheme.colorScheme.onBackground
             )
+            Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "Organize consultas veterinárias, banho e tosa e veja o histórico de atendimentos.",
-                fontSize = 13.sp,
-                color = Color.Gray
+                text = "Organize consultas veterinárias, banho e tosa e acompanhe o histórico.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(16.dp))
 
             PetSelectorDropdown(
                 pets = pets,
@@ -80,42 +96,54 @@ fun AgendaScreen(
                 onPetSelected = { selectedPetId = it }
             )
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(16.dp))
 
             TabRow(
                 selectedTabIndex = selectedTab,
-                containerColor = PetCareCardBg,
-                contentColor = PetCareGreen
+                containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                contentColor = MaterialTheme.colorScheme.primary
             ) {
                 Tab(
                     selected = selectedTab == 0,
                     onClick = { selectedTab = 0 },
-                    text = { Text("Próximos (${appointments.count { !it.isDone }})") }
+                    text = {
+                        Text(
+                            "Próximos ($pendingCount)",
+                            style = MaterialTheme.typography.labelLarge
+                        )
+                    }
                 )
                 Tab(
                     selected = selectedTab == 1,
                     onClick = { selectedTab = 1 },
-                    text = { Text("Histórico (${appointments.count { it.isDone }})") }
+                    text = {
+                        Text(
+                            "Histórico ($doneCount)",
+                            style = MaterialTheme.typography.labelLarge
+                        )
+                    }
                 )
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(16.dp))
 
             if (pets.isEmpty()) {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text("Cadastre um pet na tela inicial antes de criar agendamentos.")
-                }
+                EmptyStateView(
+                    icon = Icons.Rounded.CalendarMonth,
+                    title = "Nenhum pet cadastrado",
+                    subtitle = "Cadastre um pet na tela inicial antes de criar agendamentos."
+                )
             } else if (filteredList.isEmpty()) {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text(
-                        if (selectedTab == 0) "Nenhum agendamento pendente. Toque em 'Novo Agendamento'."
-                        else "Nenhum atendimento concluído no histórico ainda."
-                    )
-                }
+                EmptyStateView(
+                    icon = Icons.Rounded.CalendarMonth,
+                    title = if (selectedTab == 0) "Nenhum agendamento pendente" else "Histórico vazio",
+                    subtitle = if (selectedTab == 0) "Toque em 'Novo Agendamento' para adicionar uma consulta ou serviço."
+                    else "Os atendimentos marcados como concluídos aparecerão aqui."
+                )
             } else {
                 LazyColumn(
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                    contentPadding = PaddingValues(bottom = 80.dp)
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    contentPadding = PaddingValues(bottom = 88.dp)
                 ) {
                     items(filteredList, key = { it.id }) { item ->
                         val petName = pets.find { it.id == item.petId }?.name ?: "Pet"
@@ -152,62 +180,77 @@ private fun AppointmentCard(
     onDelete: () -> Unit
 ) {
     ElevatedCard(
-        shape = RoundedCornerShape(16.dp),
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 2.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp),
+                .padding(16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            IconButton(onClick = onToggleDone) {
+            IconButton(
+                onClick = onToggleDone,
+                modifier = Modifier.size(48.dp)
+            ) {
                 Icon(
-                    imageVector = if (appointment.isDone) Icons.Default.CheckCircle else Icons.Outlined.Circle,
+                    imageVector = if (appointment.isDone) Icons.Rounded.CheckCircle else Icons.Outlined.Circle,
                     contentDescription = "Marcar como concluído",
-                    tint = if (appointment.isDone) PetCareGreen else PetCareOrange
+                    tint = if (appointment.isDone) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary
                 )
             }
+            Spacer(modifier = Modifier.width(4.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text(
+                StatusBadge(
                     text = "${appointment.category} • $petName",
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = PetCareGreen
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
                 )
+                Spacer(modifier = Modifier.height(6.dp))
                 Text(
                     text = appointment.title,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
                     textDecoration = if (appointment.isDone) TextDecoration.LineThrough else TextDecoration.None
                 )
+                Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = "Data: ${appointment.date} às ${appointment.time}",
-                    fontSize = 13.sp
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 if (appointment.locationOrVet.isNotBlank()) {
                     Text(
                         text = "Local/Vet: ${appointment.locationOrVet}",
-                        fontSize = 12.sp,
-                        color = Color.DarkGray
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 if (appointment.notes.isNotBlank()) {
                     Text(
                         text = "Obs: ${appointment.notes}",
-                        fontSize = 12.sp,
-                        color = Color.Gray
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
-            IconButton(onClick = onDelete) {
-                Icon(Icons.Default.Delete, contentDescription = "Excluir", tint = Color.Gray)
+            IconButton(
+                onClick = onDelete,
+                modifier = Modifier.size(48.dp)
+            ) {
+                Icon(
+                    Icons.Outlined.Delete,
+                    contentDescription = "Excluir",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AddAppointmentDialog(
     pets: List<Pet>,
@@ -222,14 +265,23 @@ private fun AddAppointmentDialog(
     var time by remember { mutableStateOf("") }
     var location by remember { mutableStateOf("") }
     var notes by remember { mutableStateOf("") }
+    var showError by remember { mutableStateOf(false) }
 
     val categories = listOf("Consulta Veterinária", "Banho e Tosa", "Exame", "Cuidado Adicional")
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Cadastrar na Agenda", fontWeight = FontWeight.Bold) },
+        title = {
+            Text(
+                "Cadastrar na Agenda",
+                style = MaterialTheme.typography.titleLarge
+            )
+        },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 PetSelectorDropdown(
                     pets = pets,
                     selectedPetId = petId,
@@ -237,40 +289,53 @@ private fun AddAppointmentDialog(
                     allowAllOption = false,
                     label = "Pet"
                 )
-                // Seletor de categoria (RF11, RF12, RF14)
-                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                    categories.take(3).forEachIndexed { idx, cat ->
-                        SegmentedButton(
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    categories.forEach { cat ->
+                        FilterChip(
                             selected = category == cat,
                             onClick = { category = cat },
-                            shape = SegmentedButtonDefaults.itemShape(index = idx, count = 3)
-                        ) {
-                            Text(cat.split(" ").first(), fontSize = 11.sp)
-                        }
+                            shape = MaterialTheme.shapes.small,
+                            label = { Text(cat, style = MaterialTheme.typography.labelMedium) }
+                        )
                     }
                 }
                 OutlinedTextField(
                     value = title,
-                    onValueChange = { title = it },
+                    onValueChange = {
+                        title = it
+                        showError = false
+                    },
                     label = { Text("Atividade / Motivo *") },
                     placeholder = { Text("Ex: Consulta de rotina, Banho...") },
-                    singleLine = true
+                    isError = showError && title.isBlank(),
+                    singleLine = true,
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier.fillMaxWidth()
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
                         value = date,
-                        onValueChange = { date = it },
+                        onValueChange = {
+                            date = it
+                            showError = false
+                        },
                         label = { Text("Data *") },
                         placeholder = { Text("dd/mm/aaaa") },
+                        isError = showError && date.isBlank(),
                         singleLine = true,
+                        shape = MaterialTheme.shapes.medium,
                         modifier = Modifier.weight(1f)
                     )
                     OutlinedTextField(
                         value = time,
                         onValueChange = { time = it },
-                        label = { Text("Hora *") },
+                        label = { Text("Hora") },
                         placeholder = { Text("14:30") },
                         singleLine = true,
+                        shape = MaterialTheme.shapes.medium,
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -278,20 +343,33 @@ private fun AddAppointmentDialog(
                     value = location,
                     onValueChange = { location = it },
                     label = { Text("Clínica / Veterinário / Local") },
-                    singleLine = true
+                    singleLine = true,
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = notes,
                     onValueChange = { notes = it },
                     label = { Text("Observações") },
-                    singleLine = true
+                    singleLine = true,
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier.fillMaxWidth()
                 )
+                if (showError) {
+                    Text(
+                        text = "Preencha a atividade e a data do agendamento.",
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
             }
         },
         confirmButton = {
             Button(
                 onClick = {
-                    if (title.isNotBlank() && date.isNotBlank()) {
+                    if (title.isBlank() || date.isBlank()) {
+                        showError = true
+                    } else {
                         onConfirm(
                             petId,
                             title,
@@ -303,7 +381,7 @@ private fun AddAppointmentDialog(
                         )
                     }
                 },
-                colors = ButtonDefaults.buttonColors(containerColor = PetCareOrange)
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
             ) {
                 Text("Salvar")
             }

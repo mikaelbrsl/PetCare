@@ -1,27 +1,35 @@
 package br.edu.ifpb.petcare.ui.screens
 
+import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.automirrored.filled.ArrowForwardIos
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.EventAvailable
+import androidx.compose.material.icons.rounded.Medication
+import androidx.compose.material.icons.rounded.Pets
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import br.edu.ifpb.petcare.data.model.*
-import br.edu.ifpb.petcare.ui.theme.PetCareCardBg
-import br.edu.ifpb.petcare.ui.theme.PetCareGreen
-import br.edu.ifpb.petcare.ui.theme.PetCareOrange
+import br.edu.ifpb.petcare.data.model.Appointment
+import br.edu.ifpb.petcare.data.model.HealthRecord
+import br.edu.ifpb.petcare.data.model.Pet
+import br.edu.ifpb.petcare.data.model.PetDocument
+import br.edu.ifpb.petcare.ui.components.EmptyStateView
+import br.edu.ifpb.petcare.ui.components.PetAvatar
+import br.edu.ifpb.petcare.ui.components.StatusBadge
 
 @Composable
 fun PetDetailScreen(
@@ -35,90 +43,186 @@ fun PetDetailScreen(
     onOpenDocumentsForPet: (Int) -> Unit
 ) {
     if (pet == null) {
-        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text("Pet não encontrado.")
-        }
+        EmptyStateView(
+            icon = Icons.Rounded.Pets,
+            title = "Pet não encontrado",
+            subtitle = "O registro deste pet foi removido ou não está disponível."
+        )
         return
     }
 
+    val context = LocalContext.current
     val petAppointments = appointments.filter { it.petId == pet.id }
+    val nextAppointment = petAppointments.firstOrNull { !it.isDone }
     val petHealth = healthRecords.filter { it.petId == pet.id }
     val petDocs = documents.filter { it.petId == pet.id }
+
+    fun sharePetProfile() {
+        val summary = buildString {
+            appendLine("Ficha PetCare — ${pet.name}")
+            appendLine("Espécie: ${pet.species} | Raça: ${pet.breed.ifBlank { "Não informada" }}")
+            appendLine("Idade: ${pet.age.ifBlank { "-" }} | Nascimento: ${pet.birthDate.ifBlank { "-" }}")
+            if (pet.description.isNotBlank()) {
+                appendLine("Observações: ${pet.description}")
+            }
+            if (petHealth.isNotEmpty()) {
+                appendLine()
+                appendLine("Saúde (${petHealth.size}):")
+                petHealth.take(5).forEach { rec ->
+                    appendLine("- [${rec.type}] ${rec.name} (${rec.applicationDate})")
+                }
+            }
+            if (nextAppointment != null) {
+                appendLine()
+                appendLine("Próximo compromisso: ${nextAppointment.title} em ${nextAppointment.date} às ${nextAppointment.time}")
+            }
+        }
+        val sendIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, "Ficha PetCare - ${pet.name}")
+            putExtra(Intent.EXTRA_TEXT, summary)
+        }
+        context.startActivity(Intent.createChooser(sendIntent, "Compartilhar ficha de ${pet.name}"))
+    }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(20.dp),
+            .padding(horizontal = 16.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // Card Principal do Pet (RF15)
         Surface(
-            shape = RoundedCornerShape(20.dp),
-            color = PetCareCardBg,
+            shape = MaterialTheme.shapes.large,
+            color = MaterialTheme.colorScheme.surface,
+            shadowElevation = 2.dp,
             modifier = Modifier.fillMaxWidth()
         ) {
-            Column(modifier = Modifier.padding(20.dp)) {
+            Column(modifier = Modifier.padding(16.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .size(68.dp)
-                            .clip(CircleShape)
-                            .background(PetCareGreen),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = pet.name.take(1).uppercase(),
-                            color = Color.White,
-                            fontSize = 28.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
+                    PetAvatar(pet = pet, size = 72.dp)
                     Spacer(modifier = Modifier.width(16.dp))
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(pet.name, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                        Text("${pet.species} • Raça: ${pet.breed.ifBlank { "Não informada" }}")
-                        Text("Idade: ${pet.age.ifBlank { "-" }} | Nasc: ${pet.birthDate.ifBlank { "-" }}")
+                        Text(
+                            text = pet.name,
+                            style = MaterialTheme.typography.headlineSmall,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        StatusBadge(
+                            text = "${pet.species} • ${pet.breed.ifBlank { "Sem raça definida" }}",
+                            containerColor = MaterialTheme.colorScheme.primaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = "Idade: ${pet.age.ifBlank { "-" }} • Nasc: ${pet.birthDate.ifBlank { "-" }}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
-                    IconButton(onClick = { onEditPet(pet.id) }) {
-                        Icon(Icons.Default.Edit, contentDescription = "Editar", tint = PetCareOrange)
+                    IconButton(
+                        onClick = { onEditPet(pet.id) },
+                        modifier = Modifier.size(48.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Edit,
+                            contentDescription = "Editar",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
                 if (pet.description.isNotBlank()) {
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Text(
-                        text = "Observações: ${pet.description}",
-                        style = MaterialTheme.typography.bodyMedium
+                    Spacer(modifier = Modifier.height(16.dp))
+                    Surface(
+                        shape = MaterialTheme.shapes.medium,
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = "Observações: ${pet.description}",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.padding(12.dp)
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(12.dp))
+                OutlinedButton(
+                    onClick = { sharePetProfile() },
+                    shape = CircleShape,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Share,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
                     )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Compartilhar Ficha", style = MaterialTheme.typography.labelLarge)
+                }
+            }
+        }
+
+        if (nextAppointment != null) {
+            Surface(
+                shape = MaterialTheme.shapes.medium,
+                color = MaterialTheme.colorScheme.secondaryContainer,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.EventAvailable,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSecondaryContainer
+                    )
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Próximo compromisso",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer
+                        )
+                        Text(
+                            text = "${nextAppointment.title} • ${nextAppointment.date} às ${nextAppointment.time}",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer
+                        )
+                    }
                 }
             }
         }
 
         Text(
-            text = "Árvore de Cuidados de ${pet.name}",
-            fontSize = 18.sp,
-            fontWeight = FontWeight.Bold
+            text = "Cuidados de ${pet.name}",
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onBackground,
+            modifier = Modifier.padding(top = 4.dp)
         )
 
-        // Botões rápidos filtrados por este pet
         CareShortcutCard(
             title = "Agenda, Consultas e Histórico",
             subtitle = "${petAppointments.count { !it.isDone }} pendente(s) • ${petAppointments.count { it.isDone }} concluído(s)",
-            icon = Icons.Default.CalendarMonth,
+            icon = Icons.Rounded.CalendarMonth,
             onClick = { onOpenAgendaForPet(pet.id) }
         )
 
         CareShortcutCard(
             title = "Vacinas e Remédios",
             subtitle = "${petHealth.count { it.type == "Vacina" }} vacina(s) • ${petHealth.count { it.type == "Remédio" }} remédio(s)",
-            icon = Icons.Default.Medication,
+            icon = Icons.Rounded.Medication,
             onClick = { onOpenMedicationsForPet(pet.id) }
         )
 
         CareShortcutCard(
             title = "Documentos do Animal",
             subtitle = "${petDocs.size} documento(s) anexado(s)",
-            icon = Icons.Default.Description,
+            icon = Icons.Rounded.Description,
             onClick = { onOpenDocumentsForPet(pet.id) }
         )
     }
@@ -133,7 +237,9 @@ private fun CareShortcutCard(
 ) {
     ElevatedCard(
         onClick = onClick,
-        shape = RoundedCornerShape(16.dp),
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 2.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
@@ -146,17 +252,35 @@ private fun CareShortcutCard(
                 modifier = Modifier
                     .size(48.dp)
                     .clip(CircleShape)
-                    .background(PetCareGreen.copy(alpha = 0.12f)),
+                    .background(MaterialTheme.colorScheme.primaryContainer),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(icon, contentDescription = null, tint = PetCareGreen)
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary
+                )
             }
-            Spacer(modifier = Modifier.width(14.dp))
+            Spacer(modifier = Modifier.width(16.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text(title, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                Text(subtitle, fontSize = 13.sp, color = Color.Gray)
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
-            Icon(Icons.Default.ArrowForwardIos, contentDescription = null, modifier = Modifier.size(16.dp))
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.ArrowForwardIos,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(16.dp)
+            )
         }
     }
 }
